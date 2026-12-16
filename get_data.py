@@ -36,7 +36,7 @@ headers = {
 
 
 def get_url(name):
-    url = "https://500.com{}/history/".format(name)
+    url = "https://500.com/{}/history/".format(name)
     path = "newinc" if name in ["ssq", "dlt", "qlc"] else "inc"
     path += "/history.php?start={}&end="
     return url, path
