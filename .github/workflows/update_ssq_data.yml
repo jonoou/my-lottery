@@ -1,0 +1,47 @@
+name: 双色球自动抓数、训练与AI预测
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 14 * * 2,4,0'
+
+permissions:
+  contents: write
+
+jobs:
+  train-and-predict:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 2. 配置 Python 3.11 环境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 3. 安装完整项目依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 4. 抓取最新双色球历史数据
+        run: |
+          python get_data.py --name ssq
+
+      - name: 5. 训练红球与蓝球 LSTM+CRF 模型
+        run: |
+          python run_train_model.py --name ssq --train_test_split 0.8
+
+      - name: 6. 运行预测并生成前端 JSON 数据
+        run: |
+          python run_predict.py --name ssq
+
+      - name: 7. 自动提交数据更新回仓库
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "data: 更新双色球历史数据与AI预测结果" && git push)
