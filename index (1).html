@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双色球联网智能选号与AI预测系统</title>
+    <style>
+        :root {
+            --primary: #d9363e;
+            --blue-ball: #1677ff;
+            --bg: #f4f6f9;
+            --card: #ffffff;
+            --text: #333333;
+            --border: #e5e7eb;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 960px; margin: 0 auto; }
+        h2 { text-align: center; color: #1f2937; margin-bottom: 20px; }
+        .card { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .card-title { font-size: 16px; font-weight: bold; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .ball { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-weight: bold; font-size: 14px; margin-right: 6px; }
+        .ball.red { background: var(--primary); }
+        .ball.blue { background: var(--blue-ball); }
+        .ai-box { background: linear-gradient(135deg, #fff1f0 0%, #e6f4ff 100%); border: 1px solid #ffa39e; }
+        .param-row { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+        .param-label { font-weight: 600; min-width: 110px; }
+        .kill-grid { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; margin-top: 8px; }
+        .kill-btn { padding: 6px 0; text-align: center; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; background: #fff; font-size: 13px; user-select: none; }
+        .kill-btn.killed { background: #4b5563; color: #fff; text-decoration: line-through; }
+        .btn { padding: 9px 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: #b91c1c; }
+        .btn-secondary { background: #1677ff; color: #fff; }
+        .btn-outline { background: #fff; border: 1px solid #d1d5db; color: #374151; }
+        .btn-outline:hover { background: #f3f4f6; }
+        .result-item { display: flex; align-items: center; justify-content: space-between; padding: 10px; border-bottom: 1px dashed var(--border); flex-wrap: wrap; gap: 8px; }
+        .tag { font-size: 12px; padding: 2px 8px; border-radius: 4px; background: #f3f4f6; color: #4b5563; margin-left: 8px; }
+        .tag.warn { background: #fef2f2; color: #dc2626; }
+        .heat-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+        .heat-item { display: flex; flex-direction: column; align-items: center; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; min-width: 44px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid var(--border); }
+        th { background: #f9fafb; }
+        .status-bar { font-size: 13px; color: #6b7280; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>🔮 双色球联网智能分析与AI预测系统</h2>
+
+    <!-- AI LSTM+CRF 云端预测展示区 -->
+    <div class="card ai-box">
+        <div class="card-title">
+            <span>🤖 AI 深度学习模型预测 (LSTM + CRF 序列解码)</span>
+            <span class="status-bar" id="ai-meta">等待同步云端模型结果...</span>
+        </div>
+        <div id="ai-prediction-area" style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+            <span>正在加载云端训练预测结果...</span>
+        </div>
+    </div>
+
+    <!-- 条件参数设置 -->
+    <div class="card">
+        <div class="card-title"><span>⚙ 条件参数设置</span></div>
+        <div class="param-row">
+            <span class="param-label">生成注数：</span>
+            <input type="number" id="gen-count" value="5" min="1" max="50" style="width:70px; padding:6px; border:1px solid #ccc; border-radius:4px;">
+        </div>
+        <div class="param-row">
+            <span class="param-label">红球奇偶比：</span>
+            <label><input type="radio" name="oddEven" value="normal" checked> 常态均衡 (3:3 / 4:2 / 2:4)</label>
+            <label><input type="radio" name="oddEven" value="strict"> 严格 3奇 : 3偶</label>
+            <label><input type="radio" name="oddEven" value="any"> 不限比例</label>
+        </div>
+        <div class="param-row">
+            <span class="param-label">红球大小比：</span>
+            <label><input type="radio" name="bigSmall" value="normal" checked> 常态均衡 (3:3 / 4:2 / 2:4)</label>
+            <label><input type="radio" name="bigSmall" value="strict"> 严格 3大 : 3小</label>
+            <label><input type="radio" name="bigSmall" value="any"> 不限比例</label>
+        </div>
+        <div>
+            <span class="param-label">手动杀红号 (点击排除，最多6个)：</span>
+            <div class="kill-grid" id="kill-grid"></div>
+        </div>
+        <div style="margin-top: 18px; display: flex; gap: 12px;">
+            <button class="btn btn-primary" onclick="generateTickets()">⚡ 智能生成</button>
+            <button class="btn btn-outline" onclick="exportCSV()">💾 导出Excel(CSV)</button>
+        </div>
+    </div>
+
+    <!-- 选号结果 -->
+    <div class="card">
+        <div class="card-title"><span>🎉 选号结果 (自动对接历史库排重)</span></div>
+        <div id="result-list"><span style="color:#9ca3af;">点击上方“⚡ 智能生成”开始过滤选号</span></div>
+    </div>
+
+    <!-- 红球热度走势 -->
+    <div class="card">
+        <div class="card-title"><span>📊 红球热度走势 (近15期统计)</span></div>
+        <div class="heat-grid" id="heat-grid">正在统计中...</div>
+    </div>
+
+    <!-- 联网历史碰撞库 -->
+    <div class="card">
+        <div class="card-title">
+            <span>📜 联网历史碰撞库 (<span id="db-count">0</span> 期)</span>
+            <div>
+                <button class="btn btn-outline" onclick="manualAdd()">➕ 手动追加</button>
+                <button class="btn btn-secondary" onclick="syncCloudData(true)">🔄 联网更新</button>
+            </div>
+        </div>
+        <div class="status-bar" id="db-status" style="margin-bottom:10px;">正在初始化历史数据库...</div>
+        <div style="max-height: 360px; overflow-y: auto;">
+            <table>
+                <thead><tr><th>期号</th><th>红球号码</th><th>蓝球</th></tr></thead>
+                <tbody id="history-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 【重要】请将下方 GITHUB_USER 替换为您的 GitHub 用户名
+    const GITHUB_USER = "你的GitHub用户名";
+    const GITHUB_REPO = "predict_Lottery_ticket";
+    const DATA_URL = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/master/data/ssq/ssq_web_data.json`;
+
+    let historyDB = [];
+    let killedReds = new Set();
+    let generatedResults = [];
+
+    // 1. 初始化 1-33 杀号按钮
+    function initKillGrid() {
+        const grid = document.getElementById("kill-grid");
+        for (let i = 1; i <= 33; i++) {
+            const numStr = String(i).padStart(2, '0');
+            const btn = document.createElement("div");
+            btn.className = "kill-btn";
+            btn.textContent = numStr;
+            btn.onclick = function() {
+                if (killedReds.has(numStr)) {
+                    killedReds.delete(numStr);
+                    btn.classList.remove("killed");
+                } else {
+                    if (killedReds.size >= 6) {
+                        alert("最多只能排除 6 个红球！");
+                        return;
+                    }
+                    killedReds.add(numStr);
+                    btn.classList.add("killed");
+                }
+            };
+            grid.appendChild(btn);
+        }
+    }
+
+    // 2. 打开网页自动同步云端历史数据与 AI 预测结果
+    async function syncCloudData(isManual) {
+        const statusEl = document.getElementById("db-status");
+        statusEl.textContent = "正在从 GitHub 云端同步最新开奖与AI训练预测数据...";
+        try {
+            const resp = await fetch(`${DATA_URL}?t=${Date.now()}`);
+            if (!resp.ok) {
+                throw new Error("HTTP " + resp.status);
+            }
+            const data = await resp.json();
+
+            // 渲染 AI 预测结果
+            if (data.ai_prediction) {
+                const redsHtml = data.ai_prediction.red.map(function(n) {
+                    return '<span class="ball red">' + n + '</span>';
+                }).join("");
+                const blueHtml = '<span class="ball blue">' + data.ai_prediction.blue + '</span>';
+                document.getElementById("ai-prediction-area").innerHTML =
+                    '<strong>推荐预测第 ' + (data.next_issue || "下") + ' 期：</strong>' + redsHtml + ' + ' + blueHtml;
+                document.getElementById("ai-meta").textContent = "模型更新时间: " + (data.update_time || "刚刚");
+            }
+
+            // 更新历史数据库（按期号降序排列）
+            historyDB = (data.history || []).sort(function(a, b) {
+                return Number(b.issue) - Number(a.issue);
+            });
+            localStorage.setItem("ssq_history_cache", JSON.stringify(historyDB));
+            renderHistoryAndHeat();
+            statusEl.textContent = "✅ 云端同步成功！已加载最新 " + historyDB.length + " 期开奖数据。";
+            if (isManual) {
+                alert("联网同步与AI预测数据更新成功！");
+            }
+        } catch (err) {
+            console.warn("云端拉取失败，尝试读取本地缓存:", err);
+            const cached = localStorage.getItem("ssq_history_cache");
+            if (cached) {
+                historyDB = JSON.parse(cached);
+                renderHistoryAndHeat();
+                statusEl.textContent = "⚠️ 云端直连暂不可用（请检查用户名配置或网络），已加载本地缓存 " + historyDB.length + " 期数据。";
+            } else {
+                statusEl.textContent = "❌ 数据初始化失败，请确认 GitHub 仓库为 Public 且已运行过 Actions 生成 ssq_web_data.json。";
+            }
+        }
+    }
+
+    // 3. 渲染历史表格与近 15 期热度走势
+    function renderHistoryAndHeat() {
+        document.getElementById("db-count").textContent = historyDB.length;
+        const tbody = document.getElementById("history-tbody");
+
+        // 表格展示最近 100 期以保证页面流畅，全量数据均参与碰撞校验
+        tbody.innerHTML = historyDB.slice(0, 100).map(function(item) {
+            const reds = item.red.map(function(r) {
+                return '<span class="ball red">' + r + '</span>';
+            }).join("");
+            return '<tr>' +
+                '<td><strong>' + item.issue + '</strong></td>' +
+                '<td>' + reds + '</td>' +
+                '<td><span class="ball blue">' + item.blue + '</span></td>' +
+            '</tr>';
+        }).join("");
+
+        // 统计近 15 期红球出现频次
+        const recent15 = historyDB.slice(0, 15);
+        const freq = {};
+        for (let i = 1; i <= 33; i++) {
+            freq[String(i).padStart(2, '0')] = 0;
+        }
+        recent15.forEach(function(item) {
+            item.red.forEach(function(r) {
+                if (freq[r] !== undefined) {
+                    freq[r]++;
+                }
+            });
+        });
+
+        const heatGrid = document.getElementById("heat-grid");
+        heatGrid.innerHTML = Object.keys(freq).sort().map(function(num) {
+            const count = freq[num];
+            const highlight = count >= 4 ? 'border-color:#d9363e;background:#fff1f0;' : '';
+            return '<div class="heat-item" style="' + highlight + '">' +
+                '<span class="ball red" style="width:26px;height:26px;font-size:12px;margin:0;">' + num + '</span>' +
+                '<span style="font-size:12px;margin-top:4px;font-weight:bold;">' + count + '次</span>' +
+            '</div>';
+        }).join("");
+    }
+
+    // 4. 手动追加最新一期
+    function manualAdd() {
+        const input = prompt("请输入最新一期号码（格式：期号 6个红球 蓝球，例如：26146 01 05 12 18 25 30 08）：");
+        if (!input) return;
+        const parts = input.trim().split(/[\s,+]+/);
+        if (parts.length !== 8) {
+            alert("格式错误！请确保包含 1个期号 + 6个红球 + 1个蓝球。");
+            return;
+        }
+        const newRecord = {
+            issue: parts[0],
+            red: parts.slice(1, 7).map(function(n) { return n.padStart(2, '0'); }).sort(),
+            blue: parts[7].padStart(2, '0')
+        };
+        historyDB.unshift(newRecord);
+        localStorage.setItem("ssq_history_cache", JSON.stringify(historyDB));
+        renderHistoryAndHeat();
+    }
+
+    // 5. 条件过滤智能选号
+    function generateTickets() {
+        const count = parseInt(document.getElementById("gen-count").value, 10) || 5;
+        const oddEvenRule = document.querySelector('input[name="oddEven"]:checked').value;
+        const bigSmallRule = document.querySelector('input[name="bigSmall"]:checked').value;
+
+        const pool = [];
+        for (let i = 1; i <= 33; i++) {
+            const s = String(i).padStart(2, '0');
+            if (!killedReds.has(s)) {
+                pool.push(i);
+            }
+        }
+        if (pool.length < 6) {
+            alert("可用红球不足6个！");
+            return;
+        }
+
+        generatedResults = [];
+        let attempts = 0;
+        const normalRatios = [2, 3, 4];
+
+        while (generatedResults.length < count && attempts < 20000) {
+            attempts++;
+            const shuffled = pool.slice().sort(function() { return 0.5 - Math.random(); });
+            const picked = shuffled.slice(0, 6).sort(function(a, b) { return a - b; });
+
+            const oddCount = picked.filter(function(n) { return n % 2 === 1; }).length;
+            const bigCount = picked.filter(function(n) { return n >= 17; }).length;
+
+            if (oddEvenRule === "strict" && oddCount !== 3) continue;
+            if (oddEvenRule === "normal" && normalRatios.indexOf(oddCount) === -1) continue;
+            if (bigSmallRule === "strict" && bigCount !== 3) continue;
+            if (bigSmallRule === "normal" && normalRatios.indexOf(bigCount) === -1) continue;
+
+            const redStrArr = picked.map(function(n) { return String(n).padStart(2, '0'); });
+            const blueStr = String(Math.floor(Math.random() * 16) + 1).padStart(2, '0');
+
+            // 历史碰撞检测
+            const redJoined = redStrArr.join(",");
+            const hitHistory = historyDB.find(function(h) {
+                return h.red.join(",") === redJoined;
+            });
+
+            generatedResults.push({
+                red: redStrArr,
+                blue: blueStr,
+                oddEven: oddCount + ":" + (6 - oddCount),
+                bigSmall: bigCount + ":" + (6 - bigCount),
+                hitIssue: hitHistory ? hitHistory.issue : null
+            });
+        }
+
+        const resEl = document.getElementById("result-list");
+        resEl.innerHTML = generatedResults.map(function(item, idx) {
+            const reds = item.red.map(function(r) {
+                return '<span class="ball red">' + r + '</span>';
+            }).join("");
+            const hitTag = item.hitIssue
+                ? '<span class="tag warn">⚠️ 历史第' + item.hitIssue + '期曾开出同红球</span>'
+                : '<span class="tag">✅ 历史无完全重复</span>';
+
+            return '<div class="result-item">' +
+                '<div><strong style="margin-right:10px;">第 ' + (idx + 1) + ' 注</strong>' + reds + '<span class="ball blue">' + item.blue + '</span></div>' +
+                '<div><span class="tag">奇偶 ' + item.oddEven + '</span><span class="tag">大小 ' + item.bigSmall + '</span>' + hitTag + '</div>' +
+            '</div>';
+        }).join("");
+    }
+
+    // 6. 导出 Excel 兼容 CSV
+    function exportCSV() {
+        if (!generatedResults.length) {
+            alert("请先生成选号结果！");
+            return;
+        }
+        let csv = "\uFEFF序号,红球1,红球2,红球3,红球4,红球5,红球6,蓝球,奇偶比,大小比\n";
+        generatedResults.forEach(function(item, idx) {
+            csv += (idx + 1) + "," + item.red.join(",") + "," + item.blue + "," + item.oddEven + "," + item.bigSmall + "\n";
+        });
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "双色球智能选号_" + new Date().toISOString().slice(0, 10) + ".csv";
+        link.click();
+    }
+
+    // 启动初始化
+    initKillGrid();
+    syncCloudData(false);
+</script>
+</body>
+</html>
